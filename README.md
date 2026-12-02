@@ -273,6 +273,21 @@ let currency: String = firstPayment.currency
 
 ```
 
+### Build a challenge response without sending it
+
+If your app resolves the transaction through its own backend, you can build and sign the push challenge response (a JWT) yourself with `constructChallengeResponse`, without sending it anywhere.
+You supply the audience `url` that the service verifying the response expects.
+It throws a `GuardianError` with code `cannotSignTransactionChallenge` if signing fails, or `unavailableDeviceIdentifier` if the device has no local identifier.
+
+```swift
+let challengeResponse = try Guardian
+        .constructChallengeResponse(url: URL(string: "https://example.com/verify")!,
+                                    device: device,
+                                    challenge: notification.challenge,
+                                    accepted: true)
+// send challengeResponse to the service that verifies it
+```
+
 ### Unenroll
 
 If you want to delete an enrollment -for example if you want to disable MFA- you can make the
