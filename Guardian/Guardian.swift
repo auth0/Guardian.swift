@@ -193,7 +193,14 @@ public func constructChallengeResponse(url: URL, device: AuthenticationDevice, c
 
  - returns: a request to create an enrollment
  */
-public func enroll(forDomain domain: String, usingUri uri: String, notificationToken: String, signingKey: SigningKey, verificationKey: VerificationKey, telemetryInfo: Auth0TelemetryInfo? = nil) -> EnrollRequest {
+public func enroll(
+    forDomain domain: String,
+    usingUri uri: String,
+    notificationToken: String,
+    signingKey: SigningKey,
+    verificationKey: VerificationKey,
+    telemetryInfo: Auth0TelemetryInfo? = nil
+) -> EnrollRequest {
     let client = api(forDomain: domain, telemetryInfo: telemetryInfo)
     return EnrollRequest(api: client, enrollmentUri: uri, notificationToken: notificationToken, verificationKey: verificationKey, signingKey: signingKey)
 }
@@ -317,7 +324,14 @@ public func enroll(url: URL, usingUri uri: String, notificationToken: String, si
 
  - returns: a request to create an enrollment
  */
-public func enroll(forDomain domain: String, usingTicket ticket: String, notificationToken: String, signingKey: SigningKey, verificationKey: VerificationKey, telemetryInfo: Auth0TelemetryInfo? = nil) -> EnrollRequest {
+public func enroll(
+    forDomain domain: String,
+    usingTicket ticket: String,
+    notificationToken: String,
+    signingKey: SigningKey,
+    verificationKey: VerificationKey,
+    telemetryInfo: Auth0TelemetryInfo? = nil
+) -> EnrollRequest {
     let client = api(forDomain: domain, telemetryInfo: telemetryInfo)
     return EnrollRequest(api: client, enrollmentTicket: ticket, notificationToken: notificationToken, verificationKey: verificationKey, signingKey: signingKey)
 }
@@ -380,7 +394,14 @@ public func enroll(forDomain domain: String, usingTicket ticket: String, notific
 
  - returns: a request to create an enrollment
  */
-public func enroll(url: URL, usingTicket ticket: String, notificationToken: String, signingKey: SigningKey, verificationKey: VerificationKey, telemetryInfo: Auth0TelemetryInfo? = nil) -> EnrollRequest {
+public func enroll(
+    url: URL,
+    usingTicket ticket: String,
+    notificationToken: String,
+    signingKey: SigningKey,
+    verificationKey: VerificationKey,
+    telemetryInfo: Auth0TelemetryInfo? = nil
+) -> EnrollRequest {
     let client = api(url: url, telemetryInfo: telemetryInfo)
     return EnrollRequest(api: client, enrollmentTicket: ticket, notificationToken: notificationToken, verificationKey: verificationKey, signingKey: signingKey)
 }
