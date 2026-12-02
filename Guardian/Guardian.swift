@@ -104,53 +104,6 @@ public func authentication(url: URL, device: AuthenticationDevice, telemetryInfo
     return RSAAuthentication(api: client, device: device)
 }
 
-private let challengeResponseExpiration: TimeInterval = 30
-
-/**
- Builds the signed challenge response (a JWT) for a push challenge,
- without making any network request.
-
- ```
- let device: AuthenticationDevice = // the object you obtained when enrolling
- let challenge: String = // the challenge of the pending request
- let challengeResponse = try Guardian
-    .constructChallengeResponse(url: URL(string: "https://tenant.auth0.com/me/")!,
-                                device: device,
-                                challenge: challenge,
-                                accepted: true)
- ```
-
- - parameter url:           the URL to use as the challenge response's audience
- - parameter device:        the enrolled device whose signing key signs the response
- - parameter challenge:     the challenge string of the pending authentication request
- - parameter accepted:      whether the challenge is accepted or rejected
- - parameter reason:        optional reason, usually given when rejecting
-
- - throws: a `GuardianError` with code `cannotSignTransactionChallenge` if signing fails, or `unavailableDeviceIdentifier` if the device has no identifier
-
- - returns: the signed challenge response JWT
- */
-public func constructChallengeResponse(url: URL, device: AuthenticationDevice, challenge: String, accepted: Bool, reason: String? = nil) throws -> String {
-    guard !device.localIdentifier.isEmpty else {
-        throw GuardianError(code: .unavailableDeviceIdentifier)
-    }
-    let currentTime = Date()
-    let claims = GuardianClaimSet(
-        subject: challenge,
-        issuer: device.localIdentifier,
-        audience: url.absoluteString,
-        expireAt: currentTime.addingTimeInterval(challengeResponseExpiration),
-        issuedAt: currentTime,
-        status: accepted,
-        reason: reason
-    )
-    do {
-        return try JWT(claimSet: claims, key: device.signingKey.secKey).string
-    } catch {
-        throw GuardianError(code: .cannotSignTransactionChallenge, cause: error)
-    }
-}
-
 /**
  Creates a request to enroll from a Guardian enrollment URI
  

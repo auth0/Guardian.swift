@@ -120,7 +120,7 @@ public extension Authentication {
 
 struct RSAAuthentication: Authentication {
 
-    private static let reponseExpiration: TimeInterval = 30
+    static let reponseExpiration: TimeInterval = 30
 
     let api: API
     let device: AuthenticationDevice
@@ -140,26 +140,13 @@ struct RSAAuthentication: Authentication {
 
     func resolve(transaction transactionToken: String, withChallenge challenge: String, accepted: Bool, reason: String? = nil) -> Request<Transaction, NoContent> {
         let path = self.api.baseUrl.appendingPathComponent("api/resolve-transaction")
-        guard !self.device.localIdentifier.isEmpty else {
-            return Request(method: .post, url: path, error: GuardianError(code: .unavailableDeviceIdentifier))
-        }
-        let currentTime = Date()
-        let claims = GuardianClaimSet(
-            subject: challenge,
-            issuer: self.device.localIdentifier,
-            audience: path.absoluteString,
-            expireAt: currentTime.addingTimeInterval(RSAAuthentication.reponseExpiration),
-            issuedAt: currentTime,
-            status: accepted,
-            reason: reason
-        )
-        let jwt: JWT<GuardianClaimSet>
+        let jwt: String
         do {
-            jwt = try JWT(claimSet: claims, key: self.device.signingKey.secKey)
-        } catch(let error) {
-            return Request(method: .post, url: path, error: GuardianError(code: .cannotSignTransactionChallenge, cause: error))
+            jwt = try constructChallengeResponse(url: path, device: self.device, challenge: challenge, accepted: accepted, reason: reason)
+        } catch {
+            return Request(method: .post, url: path, error: error)
         }
-        return self.api.resolve(transaction: transactionToken, withChallengeResponse: jwt.string)
+        return self.api.resolve(transaction: transactionToken, withChallengeResponse: jwt)
     }
 
     func handleAction(withIdentifier identifier: String, notification: Notification) -> Request<Transaction, NoContent> {
@@ -172,5 +159,50 @@ struct RSAAuthentication: Authentication {
         }
         let path = self.api.baseUrl.appendingPathComponent("api/resolve-transaction")
         return Request(method: .post, url: path, error: GuardianError(code: .invalidNotificationActionIdentifier))
+    }
+}
+
+/**
+ Builds the signed challenge response (a JWT) for a push challenge,
+ without making any network request.
+
+ ```
+ let device: AuthenticationDevice = // the object you obtained when enrolling
+ let challenge: String = // the challenge of the pending request
+ let challengeResponse = try Guardian
+    .constructChallengeResponse(url: URL(string: "https://tenant.auth0.com/me/")!,
+                                device: device,
+                                challenge: challenge,
+                                accepted: true)
+ ```
+
+ - parameter url:           the URL to use as the challenge response's audience
+ - parameter device:        the enrolled device whose signing key signs the response
+ - parameter challenge:     the challenge string of the pending authentication request
+ - parameter accepted:      whether the challenge is accepted or rejected
+ - parameter reason:        optional reason, usually given when rejecting
+
+ - throws: a `GuardianError` with code `cannotSignTransactionChallenge` if signing fails, or `unavailableDeviceIdentifier` if the device has no identifier
+
+ - returns: the signed challenge response JWT
+ */
+public func constructChallengeResponse(url: URL, device: AuthenticationDevice, challenge: String, accepted: Bool, reason: String? = nil) throws -> String {
+    guard !device.localIdentifier.isEmpty else {
+        throw GuardianError(code: .unavailableDeviceIdentifier)
+    }
+    let currentTime = Date()
+    let claims = GuardianClaimSet(
+        subject: challenge,
+        issuer: device.localIdentifier,
+        audience: url.absoluteString,
+        expireAt: currentTime.addingTimeInterval(RSAAuthentication.reponseExpiration),
+        issuedAt: currentTime,
+        status: accepted,
+        reason: reason
+    )
+    do {
+        return try JWT(claimSet: claims, key: device.signingKey.secKey).string
+    } catch {
+        throw GuardianError(code: .cannotSignTransactionChallenge, cause: error)
     }
 }
