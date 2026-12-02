@@ -273,11 +273,9 @@ let currency: String = firstPayment.currency
 
 ```
 
-### Build a challenge response without sending it
+### Construct a challenge response
 
-If your app resolves the transaction through its own backend, you can build and sign the push challenge response (a JWT) yourself with `constructChallengeResponse`, without sending it anywhere.
-You supply the audience `url` that the service verifying the response expects.
-It throws a `GuardianError` with code `cannotSignTransactionChallenge` if signing fails, or `unavailableDeviceIdentifier` if the device has no local identifier.
+A challenge response can be constructed directly for embedded flows that require it, using `constructChallengeResponse`. Supply the appropriate audience URL, the provided challenge and the decision to produce a response signed with the enrollment key. It throws a `GuardianError` with code `cannotSignTransactionChallenge` if signing fails, or `unavailableDeviceIdentifier` if the device has no local identifier.
 
 ```swift
 let challengeResponse = try Guardian
