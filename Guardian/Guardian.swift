@@ -104,6 +104,8 @@ public func authentication(url: URL, device: AuthenticationDevice, telemetryInfo
     return RSAAuthentication(api: client, device: device)
 }
 
+private let challengeResponseExpiration: TimeInterval = 30
+
 /**
  Builds the signed challenge response (a JWT) for a push challenge,
  without making any network request.
@@ -129,10 +131,23 @@ public func authentication(url: URL, device: AuthenticationDevice, telemetryInfo
  - returns: the signed challenge response JWT
  */
 public func constructChallengeResponse(url: URL, device: AuthenticationDevice, challenge: String, accepted: Bool, reason: String? = nil) throws -> String {
+    guard !device.localIdentifier.isEmpty else {
+        throw GuardianError(code: .unavailableDeviceIdentifier)
+    }
+    let currentTime = Date()
+    let claims = GuardianClaimSet(
+        subject: challenge,
+        issuer: device.localIdentifier,
+        audience: url.absoluteString,
+        expireAt: currentTime.addingTimeInterval(challengeResponseExpiration),
+        issuedAt: currentTime,
+        status: accepted,
+        reason: reason
+    )
     do {
-        return try signedChallengeResponse(audience: url.absoluteString, device: device, challenge: challenge, accepted: accepted, reason: reason)
+        return try JWT(claimSet: claims, key: device.signingKey.secKey).string
     } catch {
-        throw challengeResponseError(from: error)
+        throw GuardianError(code: .cannotSignTransactionChallenge, cause: error)
     }
 }
 

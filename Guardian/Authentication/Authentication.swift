@@ -120,6 +120,8 @@ public extension Authentication {
 
 struct RSAAuthentication: Authentication {
 
+    private static let reponseExpiration: TimeInterval = 30
+
     let api: API
     let device: AuthenticationDevice
 
@@ -137,18 +139,27 @@ struct RSAAuthentication: Authentication {
     }
 
     func resolve(transaction transactionToken: String, withChallenge challenge: String, accepted: Bool, reason: String? = nil) -> Request<Transaction, NoContent> {
-        let path = resolveTransactionUrl(baseUrl: self.api.baseUrl)
-        let jwt: String
-        do {
-            jwt = try signedChallengeResponse(audience: path.absoluteString,
-                                              device: self.device,
-                                              challenge: challenge,
-                                              accepted: accepted,
-                                              reason: reason)
-        } catch(let error) {
-            return Request(method: .post, url: path, error: challengeResponseError(from: error))
+        let path = self.api.baseUrl.appendingPathComponent("api/resolve-transaction")
+        guard !self.device.localIdentifier.isEmpty else {
+            return Request(method: .post, url: path, error: GuardianError(code: .unavailableDeviceIdentifier))
         }
-        return self.api.resolve(transaction: transactionToken, withChallengeResponse: jwt)
+        let currentTime = Date()
+        let claims = GuardianClaimSet(
+            subject: challenge,
+            issuer: self.device.localIdentifier,
+            audience: path.absoluteString,
+            expireAt: currentTime.addingTimeInterval(RSAAuthentication.reponseExpiration),
+            issuedAt: currentTime,
+            status: accepted,
+            reason: reason
+        )
+        let jwt: JWT<GuardianClaimSet>
+        do {
+            jwt = try JWT(claimSet: claims, key: self.device.signingKey.secKey)
+        } catch(let error) {
+            return Request(method: .post, url: path, error: GuardianError(code: .cannotSignTransactionChallenge, cause: error))
+        }
+        return self.api.resolve(transaction: transactionToken, withChallengeResponse: jwt.string)
     }
 
     func handleAction(withIdentifier identifier: String, notification: Notification) -> Request<Transaction, NoContent> {
@@ -162,35 +173,4 @@ struct RSAAuthentication: Authentication {
         let path = self.api.baseUrl.appendingPathComponent("api/resolve-transaction")
         return Request(method: .post, url: path, error: GuardianError(code: .invalidNotificationActionIdentifier))
     }
-}
-
-private let challengeResponseExpiration: TimeInterval = 30
-
-func resolveTransactionUrl(baseUrl: URL) -> URL {
-    return baseUrl.appendingPathComponent("api/resolve-transaction")
-}
-
-func signedChallengeResponse(audience: String, device: AuthenticationDevice, challenge: String, accepted: Bool, reason: String?) throws -> String {
-    guard !device.localIdentifier.isEmpty else {
-        throw GuardianError(code: .unavailableDeviceIdentifier)
-    }
-    let currentTime = Date()
-    let claims = GuardianClaimSet(
-        subject: challenge,
-        issuer: device.localIdentifier,
-        audience: audience,
-        expireAt: currentTime.addingTimeInterval(challengeResponseExpiration),
-        issuedAt: currentTime,
-        status: accepted,
-        reason: reason
-    )
-    let jwt = try JWT(claimSet: claims, key: device.signingKey.secKey)
-    return jwt.string
-}
-
-func challengeResponseError(from error: Error) -> GuardianError {
-    if let guardianError = error as? GuardianError, guardianError.code == GuardianError.Code.unavailableDeviceIdentifier.rawValue {
-        return guardianError
-    }
-    return GuardianError(code: .cannotSignTransactionChallenge, cause: error)
 }
