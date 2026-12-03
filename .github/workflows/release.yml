@@ -11,7 +11,7 @@ name: Release
 # It releases the merge commit of the newest merged release/X.Y.Z PR, not master's
 # head, and fails if there is no such PR (Prepare release was never run or merged).
 #
-# Jobs: validate-version -> test -> publish (approval gate: the cocoapods-release
+# Jobs: validate-version -> test -> publish (approval gate: the sdk-release
 #       environment) -> validate-release.
 # Test is skipped when the release PR's Test check already passed on a commit with
 # exactly the same tree as the merge commit (the usual case: the release branch was
@@ -35,9 +35,8 @@ name: Release
 # refuses to run if a newer run for its version exists, so approving a stale run
 # does nothing.
 #
-# Required GitHub environment: cocoapods-release, with required reviewers. It is
-# only the approval gate now: it holds no secrets. The name is a leftover from when
-# the environment also held the CocoaPods trunk token.
+# Required GitHub environment: sdk-release, with required reviewers. It is only
+# the approval gate: it holds no secrets.
 #
 # Guardian.swift ships through SPM and Carthage only. CocoaPods trunk became
 # read-only on 2026-12-02 and its last Guardian version is 1.11.0 (NAPP-184).
@@ -368,7 +367,7 @@ jobs:
           path: output/reports.html
 
   # ── 3. Publish ─────────────────────────────────────────────────────────────
-  # The cocoapods-release environment is only the approval gate (required
+  # The sdk-release environment is only the approval gate (required
   # reviewers) now; it holds no secrets since CocoaPods trunk closed.
   publish:
     # The SDK and version show in the review email, the run page and the approval
@@ -383,10 +382,10 @@ jobs:
     # No job-level timeout: the approval wait counts against it, so a job timeout
     # would cancel the job if a reviewer takes longer than the limit. The
     # environment has its own deployment timeout; the long steps have their own.
-    environment: cocoapods-release
+    environment: sdk-release
     # Never two publishes for one version at once, and never cancel one mid-flight.
     concurrency:
-      group: cocoapods-publish-${{ needs.validate-version.outputs.version }}
+      group: sdk-publish-${{ needs.validate-version.outputs.version }}
       cancel-in-progress: false
     permissions:
       contents: write       # GitHub Release and its tag
