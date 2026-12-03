@@ -189,14 +189,4 @@ platform :ios do
       generate_p12: true
     )
   end
-
-  desc "Pushes Guardian.podspec to CocoaPods trunk (the podspec source is the X.Y.Z tag)."
-  desc "Requires RELEASE_CONTEXT=true, only set inside the publish job of release.yml,"
-  desc "and COCOAPODS_TRUNK_TOKEN from the cocoapods-release environment."
-  lane :publish_cocoapods do
-    UI.user_error!("publish_cocoapods must only run from the release pipeline (RELEASE_CONTEXT=true not set)") \
-      unless ENV["RELEASE_CONTEXT"] == "true"
-    UI.header("Publish · pod trunk push Guardian.podspec")
-    pod_push(path: "Guardian.podspec", allow_warnings: true)
-  end
 end

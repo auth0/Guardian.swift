@@ -11,22 +11,20 @@ name: Release
 # It releases the merge commit of the newest merged release/X.Y.Z PR, not master's
 # head, and fails if there is no such PR (Prepare release was never run or merged).
 #
-# Jobs: validate-version -> test -> publish (cocoapods-release approval gate)
-#       -> validate-release.
+# Jobs: validate-version -> test -> publish (approval gate: the cocoapods-release
+#       environment) -> validate-release.
 # Test is skipped when the release PR's Test check already passed on a commit with
 # exactly the same tree as the merge commit (the usual case: the release branch was
 # up to date with master), since it would run the same suite on the same files.
 # After approval, publish:
 #   1. creates the GitHub Release X.Y.Z as a DRAFT targeting the merge commit,
 #      with the CHANGELOG entry as its body;
-#   2. pushes the X.Y.Z tag on the merge commit (the podspec source is the tag);
-#   3. pushes Guardian.podspec to CocoaPods trunk (a push that fails after trunk
-#      has registered the version counts as done);
-#   4. publishes the draft.
+#   2. pushes the X.Y.Z tag on the merge commit (SPM and Carthage resolve from it);
+#   3. publishes the draft.
 # Then validate-release (validate-release.yml) checks every part of the release:
-# the Release and its notes, the tag, master's versions, trunk and the CDN, and
-# that SPM and Carthage resolve X.Y.Z. It reports a pass or fail table and fails
-# the run if anything is missing, but never changes the release.
+# the Release and its notes, the tag, master's versions, and that SPM and Carthage
+# resolve X.Y.Z. It reports a pass or fail table and fails the run if anything is
+# missing, but never changes the release.
 #
 # Once the tag is pushed the version is burned: SPM and Carthage resolve straight
 # from it, so a tag is never moved and a fix after that ships as X.Y.Z+1.
@@ -37,15 +35,12 @@ name: Release
 # refuses to run if a newer run for its version exists, so approving a stale run
 # does nothing.
 #
-# Required GitHub environment: cocoapods-release, with required reviewers and the
-# ENVIRONMENT secret (not repo-wide, so only the publish job can read it, and only
-# after approval):
-#   COCOAPODS_TRUNK_TOKEN  trunk session token of a Guardian pod owner
+# Required GitHub environment: cocoapods-release, with required reviewers. It is
+# only the approval gate now: it holds no secrets. The name is a leftover from when
+# the environment also held the CocoaPods trunk token.
 #
-# CocoaPods trunk becomes read-only on 2026-12-02. Until then every release also
-# goes to trunk. From then on, set the repository variable COCOAPODS_TRUNK_PUBLISH
-# to false: the trunk push and every trunk check are skipped, and a release is the
-# draft Release, the tag, the published Release and the SPM check (NAPP-184).
+# Guardian.swift ships through SPM and Carthage only. CocoaPods trunk became
+# read-only on 2026-12-02 and its last Guardian version is 1.11.0 (NAPP-184).
 
 # Manual runs carry the version in their title; the superseding logic below reads it back.
 run-name: ${{ github.event_name == 'workflow_dispatch' && format('Release {0} (manual)', inputs.version) || '' }}
@@ -62,10 +57,6 @@ on:
 
 permissions:
   contents: read
-
-env:
-  # "true" unless the repository variable COCOAPODS_TRUNK_PUBLISH is "false".
-  COCOAPODS_TRUNK: ${{ vars.COCOAPODS_TRUNK_PUBLISH != 'false' }}
 
 jobs:
 
@@ -170,7 +161,7 @@ jobs:
         with:
           ref: ${{ steps.detect.outputs.sha }}
 
-      - name: Check the version files, the tag and the registry
+      - name: Check the version files and the tag
         if: steps.detect.outputs.release == 'true'
         env:
           VERSION: ${{ steps.detect.outputs.version }}
@@ -200,17 +191,6 @@ jobs:
           fi
           if [[ -n "$tag_sha" && "$tag_sha" != "$SHA" ]]; then
             echo "::error::Tag $VERSION already points at $tag_sha, so $VERSION is burned (SPM and Carthage may have resolved it). Release the next version instead."
-            exit 1
-          fi
-          if [[ "$COCOAPODS_TRUNK" != "true" ]]; then
-            exit 0
-          fi
-          if ! versions="$(curl -sf https://trunk.cocoapods.org/api/v1/pods/Guardian)"; then
-            echo "::error::Could not read the Guardian versions from CocoaPods trunk."
-            exit 1
-          fi
-          if jq -e --arg v "$VERSION" 'any(.versions[]; .name == $v)' <<<"$versions" >/dev/null && [[ -z "$tag_sha" ]]; then
-            echo "::error::$VERSION is already on CocoaPods trunk. Release the next version instead."
             exit 1
           fi
 
@@ -252,7 +232,6 @@ jobs:
         run: |
           set -euo pipefail
           channels="Swift Package Manager, Carthage"
-          [[ "$COCOAPODS_TRUNK" == "true" ]] && channels="CocoaPods, $channels"
           {
             echo "### Guardian.swift $VERSION is waiting for approval"
             echo
@@ -372,7 +351,7 @@ jobs:
         run: .github/scripts/boot-simulator.sh use
 
       - name: Test
-        run: ./build.sh --buildType debug --test --coverage --nobuild --nolint --nopublish --skip-deps
+        run: ./build.sh --buildType debug --test --coverage --nobuild --nolint --skip-deps
         env:
           BUNDLE_PATH: vendor/bundle
 
@@ -389,9 +368,8 @@ jobs:
           path: output/reports.html
 
   # ── 3. Publish ─────────────────────────────────────────────────────────────
-  # The cocoapods-release environment supplies BOTH the approval gate (required
-  # reviewers) AND the trunk token, so approval and secret scoping attach to the
-  # one job that uses the credential.
+  # The cocoapods-release environment is only the approval gate (required
+  # reviewers) now; it holds no secrets since CocoaPods trunk closed.
   publish:
     # The SDK and version show in the review email, the run page and the approval
     # dialog, so the approver knows what they are publishing.
@@ -448,10 +426,9 @@ jobs:
 
       # Decide what this run has to do, from what earlier runs left behind:
       #   a tag on another commit     -> the version is burned: ship X.Y.Z+1
-      #   on trunk, Release published -> nothing to redo
-      #   on trunk, Release a draft   -> only publish the draft (the push succeeded)
-      #   anything else               -> create or reuse the draft and the tag, push
-      # With the trunk push switched off, a published Release means nothing to redo.
+      #   Release published           -> nothing to redo
+      #   anything else               -> create or reuse the draft, push the tag if
+      #                                  it is missing, publish the draft
       - name: Preflight
         id: preflight
         run: |
@@ -482,30 +459,12 @@ jobs:
           fi
           echo "release_id=$release_id" >> "$GITHUB_OUTPUT"
           echo "state=$state" >> "$GITHUB_OUTPUT"
-          if [[ "$COCOAPODS_TRUNK" != "true" ]]; then
-            if [[ "$state" == "published" ]]; then
-              echo "::notice::$VERSION is already released from this commit; nothing to redo."
-              echo "action=skip" >> "$GITHUB_OUTPUT"
-            else
-              echo "action=publish" >> "$GITHUB_OUTPUT"
-            fi
-            exit 0
+          if [[ "$state" == "published" ]]; then
+            echo "::notice::$VERSION is already released from this commit; nothing to redo."
+            echo "action=skip" >> "$GITHUB_OUTPUT"
+          else
+            echo "action=publish" >> "$GITHUB_OUTPUT"
           fi
-          if ! versions="$(curl -sf https://trunk.cocoapods.org/api/v1/pods/Guardian)"; then
-            echo "::error::Could not read the Guardian versions from CocoaPods trunk."
-            exit 1
-          fi
-          if jq -e --arg v "$VERSION" 'any(.versions[]; .name == $v)' <<<"$versions" >/dev/null; then
-            if [[ "$state" == "published" ]]; then
-              echo "::notice::$VERSION is already on CocoaPods trunk and released from this commit; nothing to redo."
-              echo "action=skip" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-            echo "$VERSION is already on trunk from this commit; only the GitHub Release is left to publish."
-            echo "action=finish" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          echo "action=publish" >> "$GITHUB_OUTPUT"
 
       - name: Extract the CHANGELOG entry
         if: steps.preflight.outputs.action != 'skip'
@@ -552,68 +511,6 @@ jobs:
           gh api "repos/$REPO/git/refs" -f ref="refs/tags/$VERSION" -f sha="$SHA" >/dev/null
           echo "Pushed tag $VERSION on $SHA."
 
-      - name: Read Xcode version
-        if: steps.preflight.outputs.action == 'publish' && env.COCOAPODS_TRUNK == 'true'
-        id: xcode-ver
-        run: echo "version=$(cat .xcode-version)" >> "$GITHUB_OUTPUT"
-
-      - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # pin@v1.7.0
-        if: steps.preflight.outputs.action == 'publish' && env.COCOAPODS_TRUNK == 'true'
-        with:
-          xcode-version: ${{ steps.xcode-ver.outputs.version }}
-
-      - uses: ruby/setup-ruby@7f797815d8adceb1c412e7abefdd1ab4abc47a5f # pin@v1
-        if: steps.preflight.outputs.action == 'publish' && env.COCOAPODS_TRUNK == 'true'
-        with:
-          bundler: 'Gemfile.lock'
-
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # pin@v6.1.0
-        if: steps.preflight.outputs.action == 'publish' && env.COCOAPODS_TRUNK == 'true'
-        with:
-          path: vendor/bundle
-          key: bundle-v1-${{ hashFiles('Gemfile.lock') }}
-          restore-keys: bundle-v1-
-
-      - name: Install Ruby dependencies
-        if: steps.preflight.outputs.action == 'publish' && env.COCOAPODS_TRUNK == 'true'
-        run: bundle check || bundle install --jobs 4 --retry 3
-        env:
-          BUNDLE_PATH: vendor/bundle
-
-      # pod trunk push reads the token from COCOAPODS_TRUNK_TOKEN, so it is never
-      # written to disk. Trunk validates the podspec against the tag pushed above.
-      - name: Publish to CocoaPods trunk
-        id: trunk
-        if: steps.preflight.outputs.action == 'publish' && env.COCOAPODS_TRUNK == 'true'
-        timeout-minutes: 30
-        # The next step decides whether a failure here is real.
-        continue-on-error: true
-        run: ./build.sh --buildType release --notest --nolint --nocoverage --publish --nobuild --skip-deps
-        env:
-          BUNDLE_PATH: vendor/bundle
-          RELEASE_CONTEXT: "true"
-          COCOAPODS_TRUNK_TOKEN: ${{ secrets.COCOAPODS_TRUNK_TOKEN }}
-
-      # `pod trunk push` can exit 1 after trunk has registered the version, for
-      # example when trunk's own call to the GitHub commit API times out (1.10.0).
-      # Preflight saw the version missing from trunk, so if trunk lists it now, this
-      # push registered it: carry on. Otherwise fail as before.
-      - name: Check trunk after a failed push
-        if: steps.trunk.outcome == 'failure'
-        timeout-minutes: 10
-        run: |
-          set -euo pipefail
-          for _ in $(seq 1 30); do
-            if curl -sf https://trunk.cocoapods.org/api/v1/pods/Guardian \
-              | jq -e --arg v "$VERSION" 'any(.versions[]; .name == $v)' >/dev/null; then
-              echo "::warning::pod trunk push failed, but trunk lists $VERSION, so the push registered it. Continuing."
-              exit 0
-            fi
-            sleep 10
-          done
-          echo "::error::pod trunk push failed and trunk does not list $VERSION. See the trunk step's log; re-running the job is safe."
-          exit 1
-
       - name: Publish the GitHub Release
         if: steps.preflight.outputs.action != 'skip'
         env:
@@ -625,7 +522,6 @@ jobs:
 
   # ── 4. Check every part of the release ─────────────────────────────────────
   # Also after a run that had nothing left to redo, so the report covers it too.
-  # Trunk can take a few minutes to list a new version, so it waits up to 20.
   validate-release:
     name: Validate release
     needs: [validate-version, publish]
@@ -637,4 +533,3 @@ jobs:
     uses: ./.github/workflows/validate-release.yml
     with:
       version: ${{ needs.validate-version.outputs.version }}
-      wait-minutes: 20

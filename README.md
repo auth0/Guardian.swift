@@ -2,9 +2,9 @@
 
 [![PR](https://img.shields.io/github/actions/workflow/status/auth0/Guardian.swift/pr.yml?branch=master&style=flat-square)](https://github.com/auth0/Guardian.swift/actions/workflows/pr.yml)
 [![Coverage Status](https://img.shields.io/codecov/c/github/auth0/Guardian.swift/master.svg?style=flat-square)](https://codecov.io/github/auth0/Guardian.swift)
-[![Version](https://img.shields.io/cocoapods/v/Guardian.svg?style=flat-square)](http://cocoadocs.org/docsets/Guardian)
-[![License](https://img.shields.io/cocoapods/l/Guardian.svg?style=flat-square)](http://cocoadocs.org/docsets/Guardian)
-[![Platform](https://img.shields.io/cocoapods/p/Guardian.svg?style=flat-square)](http://cocoadocs.org/docsets/Guardian)
+[![Version](https://img.shields.io/github/v/release/auth0/Guardian.swift?style=flat-square)](https://github.com/auth0/Guardian.swift/releases)
+[![License](https://img.shields.io/github/license/auth0/Guardian.swift?style=flat-square)](LICENSE)
+![Platform](https://img.shields.io/badge/platform-iOS%2015%2B-lightgrey.svg?style=flat-square)
 [![Carthage compatible](https://img.shields.io/badge/Carthage-compatible-4BC51D.svg?style=flat-square)](https://github.com/Carthage/Carthage)
 ![Swift 5](https://img.shields.io/badge/Swift-5-orange.svg?style=flat-square)
 
@@ -30,23 +30,6 @@ credentials, otherwise you would not receive any push notifications. Please read
 
 ## Install
 
-#### CocoaPods
-
-Guardian.swift is available through [CocoaPods](http://cocoapods.org).
-To install it, simply add the following line to your Podfile:
-
-```ruby
-pod 'Guardian', '~> 1.11.0'
-```
-
-#### Carthage
-
-In your Cartfile add this line
-
-```
-github "auth0/Guardian.swift" ~> 1.11.0
-```
-
 #### Swift Package Manager
 
 Add a package by selecting `File` → `Add Packages…` in Xcode’s menu bar.
@@ -57,6 +40,18 @@ https://github.com/auth0/Guardian.swift
 ```
 Next, set the **Dependency Rule** to be `Up to Next Major Version`.
 Then, select **Add Package**.
+
+#### Carthage
+
+In your Cartfile add this line
+
+```
+github "auth0/Guardian.swift" ~> 1.11.0
+```
+
+#### CocoaPods
+
+CocoaPods trunk has been read-only since 2026-12-02, so no new versions of the Guardian pod can be published. The pod is frozen at 1.11.0, the last version published there. Later versions are available through Swift Package Manager and Carthage only.
 
 ## Usage
 
