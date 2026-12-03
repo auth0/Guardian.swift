@@ -268,6 +268,19 @@ let currency: String = firstPayment.currency
 
 ```
 
+### Construct a challenge response
+
+A challenge response can be constructed directly for embedded flows that require it, using `constructChallengeResponse`. Supply the appropriate audience URL, the provided challenge and the decision to produce a response signed with the enrollment key. It throws a `GuardianError` with code `cannotSignTransactionChallenge` if signing fails, or `unavailableDeviceIdentifier` if the device has no local identifier.
+
+```swift
+let challengeResponse = try Guardian
+        .constructChallengeResponse(url: URL(string: "https://example.com/verify")!,
+                                    device: device,
+                                    challenge: notification.challenge,
+                                    accepted: true)
+// send challengeResponse to the service that verifies it
+```
+
 ### Unenroll
 
 If you want to delete an enrollment -for example if you want to disable MFA- you can make the
