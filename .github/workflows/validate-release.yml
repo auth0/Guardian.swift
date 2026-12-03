@@ -14,22 +14,12 @@ on:
         description: "Version to validate (X.Y.Z)"
         required: true
         type: string
-      wait-minutes:
-        description: "How long to wait for CocoaPods trunk and the CDN to list the version"
-        required: false
-        type: number
-        default: 0
   workflow_dispatch:
     inputs:
       version:
         description: "Version to validate (X.Y.Z)"
         required: true
         type: string
-      wait-minutes:
-        description: "How long to wait for CocoaPods trunk and the CDN to list the version"
-        required: false
-        type: number
-        default: 0
 
 permissions:
   contents: read
@@ -55,8 +45,6 @@ jobs:
           VERSION: ${{ inputs.version }}
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          WAIT_MINUTES: ${{ inputs.wait-minutes }}
           # Called from Release, this is that run's id, which counts as the newest
           # Release run for the version.
           CURRENT_RUN_ID: ${{ github.run_id }}
-          COCOAPODS_TRUNK: ${{ vars.COCOAPODS_TRUNK_PUBLISH != 'false' }}

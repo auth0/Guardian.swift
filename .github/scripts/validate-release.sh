@@ -8,9 +8,6 @@
 # Environment:
 #   REPO              owner/name (default auth0/Guardian.swift)
 #   GH_TOKEN          token for gh (read access is enough)
-#   COCOAPODS_TRUNK   "true" to check CocoaPods trunk and the CDN (default true)
-#   WAIT_MINUTES      how long to wait for trunk and the CDN to list the version
-#                     (default 0: check once)
 #   CURRENT_RUN_ID    id of the Release run calling this, if any; that run counts
 #                     as the newest Release run for the version
 #   GITHUB_STEP_SUMMARY  where the table goes (default stdout)
@@ -21,8 +18,6 @@ set -uo pipefail
 
 VERSION="${1:?usage: validate-release.sh X.Y.Z}"
 REPO="${REPO:-auth0/Guardian.swift}"
-COCOAPODS_TRUNK="${COCOAPODS_TRUNK:-true}"
-WAIT_MINUTES="${WAIT_MINUTES:-0}"
 CURRENT_RUN_ID="${CURRENT_RUN_ID:-}"
 SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/stdout}"
 
@@ -42,16 +37,6 @@ check() {
     echo "::error::$2: expected $3, found $4"
   fi
   rows+=("| $mark | $2 | $3 | $4 |")
-}
-# Runs a condition until it passes or WAIT_MINUTES is up. Returns its last status.
-wait_for() {
-  local deadline=$((SECONDS + WAIT_MINUTES * 60))
-  until "$@"; do
-    if (( SECONDS >= deadline )); then
-      return 1
-    fi
-    sleep 15
-  done
 }
 # file_at REF PATH: a file's content at a ref, or nothing.
 file_at() {
@@ -153,9 +138,7 @@ for plist in Guardian/Info.plist GuardianTests/Info.plist GuardianTestHost/Info.
   at_least "$v" "$VERSION" || bad="${bad:+$bad, }$plist is ${v:-missing}"
 done
 readme="$(file_at master README.md)"
-pod_v="$(sed -nE "s/.*pod 'Guardian', '~> ([0-9]+\.[0-9]+\.[0-9]+)'.*/\1/p" <<<"$readme" | head -1)"
 carthage_v="$(sed -nE 's/.*github "auth0\/Guardian\.swift" ~> ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' <<<"$readme" | head -1)"
-at_least "$pod_v" "$VERSION" || bad="${bad:+$bad, }README pod line is ${pod_v:-missing}"
 at_least "$carthage_v" "$VERSION" || bad="${bad:+$bad, }README Carthage line is ${carthage_v:-missing}"
 if [[ -z "$bad" ]]; then
   check pass "master versions" "$VERSION or later in .version, the Info.plists and the README" "$master_version"
@@ -192,38 +175,6 @@ elif [[ "$run_conclusion" == "success" ]]; then
   check pass "Release run" "the newest Release run for $VERSION succeeded" "run $run_id: success"
 else
   check fail "Release run" "the newest Release run for $VERSION succeeded" "run $run_id: $run_conclusion"
-fi
-
-# ── CocoaPods trunk and CDN ───────────────────────────────────────────────────
-if [[ "$COCOAPODS_TRUNK" == "true" ]]; then
-  on_trunk() {
-    curl -sf https://trunk.cocoapods.org/api/v1/pods/Guardian \
-      | jq -e --arg v "$VERSION" 'any(.versions[]; .name == $v)' >/dev/null
-  }
-  if wait_for on_trunk; then
-    check pass "CocoaPods trunk" "trunk lists $VERSION" "listed"
-    tag="$(curl -sfL "https://trunk.cocoapods.org/api/v1/pods/Guardian/specs/$VERSION" | jq -r '.source.tag // ""')"
-    if [[ "$tag" == "$VERSION" ]]; then
-      check pass "Podspec source" "the trunk podspec's source is tag $VERSION" "tag $tag"
-    else
-      check fail "Podspec source" "the trunk podspec's source is tag $VERSION" "${tag:-unreadable}"
-    fi
-  else
-    check fail "CocoaPods trunk" "trunk lists $VERSION" "not listed after $WAIT_MINUTES min"
-  fi
-  # CocoaPods clients read the version index for the pod's shard, then the podspec.
-  h="$(printf 'Guardian' | { md5sum 2>/dev/null || md5 -q; } | cut -c1-3)"
-  shard="${h:0:1}/${h:1:1}/${h:2:1}"
-  on_cdn() {
-    curl -sf "https://cdn.cocoapods.org/all_pods_versions_${shard//\//_}.txt" \
-      | grep '^Guardian/' | tr '/' '\n' | grep -qxF "$VERSION" &&
-    [[ "$(curl -sfL "https://cdn.cocoapods.org/Specs/$shard/Guardian/$VERSION/Guardian.podspec.json" | jq -r '.source.tag // ""')" == "$VERSION" ]]
-  }
-  if wait_for on_cdn; then
-    check pass "CocoaPods CDN" "the CDN lists $VERSION and serves its podspec" "served"
-  else
-    check fail "CocoaPods CDN" "the CDN lists $VERSION and serves its podspec" "not served after $WAIT_MINUTES min"
-  fi
 fi
 
 # ── Swift Package Manager and Carthage, as a consumer would ─────────────────────
@@ -276,10 +227,6 @@ rm -rf "$scratch"
   echo "| | Check | Expected | Found |"
   echo "|---|---|---|---|"
   printf '%s\n' "${rows[@]}"
-  if [[ "$COCOAPODS_TRUNK" != "true" ]]; then
-    echo
-    echo "CocoaPods trunk and CDN checks are off (COCOAPODS_TRUNK_PUBLISH is false)."
-  fi
 } >> "$SUMMARY"
 
 (( failed == 0 ))

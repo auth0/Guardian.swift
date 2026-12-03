@@ -5,20 +5,16 @@ name: Prepare release
 # the version to ship.
 #
 # It creates release/X.Y.Z from master, sets .version, the four Info.plist versions
-# and the README install lines, drafts the CHANGELOG.md entry, commits all of it as ONE verified commit (created
+# and the README Carthage line, drafts the CHANGELOG.md entry, commits all of it as ONE verified commit (created
 # through the GitHub API so GitHub signs it; a `git commit` here would be unsigned),
-# runs `pod lib lint` on the release branch, and only if it passes opens the
-# "Release X.Y.Z" PR. So a podspec or toolchain problem stops the release before
-# anyone reviews or merges it, and long before anything is tagged. Review and edit
-# the CHANGELOG entry on the PR, then squash-merge it: the Release workflow
-# (release.yml) starts on that merge.
+# and opens the "Release X.Y.Z" PR. Review and edit the CHANGELOG entry on the PR,
+# then squash-merge it: the Release workflow (release.yml) starts on that merge.
 #
-# Jobs: prepare (branch and commit) -> pod-lib-lint -> open-pr.
+# Jobs: prepare (branch and commit) -> open-pr.
 #
 # Re-running for the same version is safe:
 #   - open release PR for X.Y.Z   -> nothing to do, prints the PR
-#   - branch exists, no PR yet    -> finishes the commit, lints and opens the PR
-#     (also the way on after a failed lint: fix the podspec, then run it again)
+#   - branch exists, no PR yet    -> finishes the commit and opens the PR
 #   - release PR already merged   -> correction mode (until the tag is pushed): recreates release/X.Y.Z from
 #     master (the old branch was squash-merged, so a PR from it would show the old
 #     commits again) so a fix can go through a new PR before the version ships.
@@ -33,11 +29,6 @@ on:
 
 permissions:
   contents: read
-
-env:
-  # "true" unless the repository variable COCOAPODS_TRUNK_PUBLISH is "false" (set
-  # once CocoaPods trunk goes read-only on 2026-12-02; see release.yml).
-  COCOAPODS_TRUNK: ${{ vars.COCOAPODS_TRUNK_PUBLISH != 'false' }}
 
 concurrency:
   group: prepare-release-${{ inputs.version }}
@@ -78,16 +69,6 @@ jobs:
             exit 1
           fi
 
-          if [[ "$COCOAPODS_TRUNK" == "true" ]]; then
-            if ! versions="$(curl -sf https://trunk.cocoapods.org/api/v1/pods/Guardian)"; then
-              echo "::error::Could not read the Guardian versions from CocoaPods trunk."
-              exit 1
-            fi
-            if jq -e --arg v "$VERSION" 'any(.versions[]; .name == $v)' <<<"$versions" >/dev/null; then
-              echo "::error::$VERSION is already on CocoaPods trunk. Versions cannot be reused there; release the next version instead."
-              exit 1
-            fi
-          fi
           # Once the tag is pushed, SPM and Carthage can resolve it, so the version is burned.
           if git ls-remote --exit-code --tags origin "refs/tags/$VERSION" >/dev/null 2>&1; then
             echo "::error::Tag $VERSION already exists, so $VERSION is burned (SPM and Carthage may have resolved it). Release the next version instead."
@@ -173,10 +154,9 @@ jobs:
             fi
           done
           sed -E -i \
-            -e "s/(pod 'Guardian', '~> )[0-9]+\.[0-9]+\.[0-9]+'/\1${VERSION}'/" \
             -e "s/(github \"auth0\/Guardian\.swift\" ~> )[0-9]+\.[0-9]+\.[0-9]+/\1${VERSION}/" README.md
-          if ! grep -qF "pod 'Guardian', '~> ${VERSION}'" README.md || ! grep -qF "github \"auth0/Guardian.swift\" ~> ${VERSION}" README.md; then
-            echo "::error::Could not find the CocoaPods and Carthage install lines in README.md."
+          if ! grep -qF "github \"auth0/Guardian.swift\" ~> ${VERSION}" README.md; then
+            echo "::error::Could not find the Carthage install line in README.md."
             exit 1
           fi
 
@@ -253,49 +233,11 @@ jobs:
           gh api -X PATCH "repos/$REPO/git/refs/heads/$BRANCH" -f sha="$commit" >/dev/null
           echo "Committed $commit to $BRANCH."
 
-  # Trunk validates the podspec on publish and has no staging, so lint it now on the
-  # release branch, before the PR exists: a failure leaves the branch without a PR.
-  pod-lib-lint:
-    name: Lint the podspec
-    needs: prepare
-    if: needs.prepare.outputs.mode == 'release' && vars.COCOAPODS_TRUNK_PUBLISH != 'false'
-    runs-on: macos-26
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # pin@v7.0.1
-        with:
-          ref: release/${{ inputs.version }}
-
-      - name: Read Xcode version
-        id: xcode-ver
-        run: echo "version=$(cat .xcode-version)" >> "$GITHUB_OUTPUT"
-
-      - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # pin@v1.7.0
-        with:
-          xcode-version: ${{ steps.xcode-ver.outputs.version }}
-
-      - uses: ruby/setup-ruby@7f797815d8adceb1c412e7abefdd1ab4abc47a5f # pin@v1
-        with:
-          bundler-cache: true
-
-      - name: pod lib lint
-        run: bundle exec pod lib lint Guardian.podspec --allow-warnings
-
-      - name: Explain a failed lint
-        if: failure()
-        env:
-          VERSION: ${{ inputs.version }}
-        run: |
-          echo "::error::pod lib lint failed on release/$VERSION, so no release PR was opened. Fix the podspec or toolchain problem on master (or push the fix to release/$VERSION), then run Prepare release again for $VERSION: it lints the branch again and opens the PR."
-
-  # Opens the PR once the branch is ready: after the lint passed, or straight away
-  # when the trunk push is switched off and the lint is skipped.
+  # Opens the PR once the branch is ready.
   open-pr:
     name: Open the release PR
-    needs: [prepare, pod-lib-lint]
-    if: >-
-      always() && needs.prepare.result == 'success' && needs.prepare.outputs.mode == 'release' &&
-      (needs.pod-lib-lint.result == 'success' || needs.pod-lib-lint.result == 'skipped')
+    needs: prepare
+    if: needs.prepare.outputs.mode == 'release'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -307,21 +249,15 @@ jobs:
       REPO: ${{ github.repository }}
       VERSION: ${{ inputs.version }}
       BRANCH: release/${{ inputs.version }}
-      LINTED: ${{ needs.pod-lib-lint.result == 'success' }}
     steps:
       - name: Open the release PR
         run: |
           set -euo pipefail
-          lint_note="The CocoaPods trunk push is switched off, so the podspec was not linted."
-          if [[ "$LINTED" == "true" ]]; then
-            lint_note="\`pod lib lint\` passed on this branch before this PR was opened."
-          fi
           body="$(cat <<EOF
-          Releases **${VERSION}**: sets \`.version\`, the Info.plist versions and the README install lines, and adds the CHANGELOG entry.
+          Releases **${VERSION}**: sets \`.version\`, the Info.plist versions and the README Carthage line, and adds the CHANGELOG entry.
 
           Before merging:
           - Edit the CHANGELOG entry on this branch: group the bullets the way previous entries do (**Added**, **Fixed**, **Changed**), drop internal-only changes, check the date.
-          - ${lint_note}
           - Squash-merge once checks are green and the PR is approved. The merge starts the Release workflow, which pauses for approval before anything is tagged or published.
           EOF
           )"

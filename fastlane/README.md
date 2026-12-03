@@ -73,18 +73,6 @@ Assembles the Guardian framework (informational; mirrors Android's build lane)
 
 
 
-### ios publish_cocoapods
-
-```sh
-[bundle exec] fastlane ios publish_cocoapods
-```
-
-Pushes Guardian.podspec to CocoaPods trunk (the podspec source is the X.Y.Z tag).
-
-Requires RELEASE_CONTEXT=true, only set inside the publish job of release.yml,
-
-and COCOAPODS_TRUNK_TOKEN from the cocoapods-release environment.
-
 ----
 
 This README.md is auto-generated and will be re-generated every time [_fastlane_](https://fastlane.tools) is run.
