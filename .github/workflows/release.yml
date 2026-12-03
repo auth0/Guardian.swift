@@ -379,7 +379,7 @@ jobs:
     if: >-
       !cancelled() && needs.validate-version.result == 'success' && needs.validate-version.outputs.release == 'true' &&
       (needs.test.result == 'success' || (needs.test.result == 'skipped' && needs.validate-version.outputs.tested == 'true'))
-    runs-on: macos-26
+    runs-on: ubuntu-latest
     # No job-level timeout: the approval wait counts against it, so a job timeout
     # would cancel the job if a reviewer takes longer than the limit. The
     # environment has its own deployment timeout; the long steps have their own.
@@ -401,6 +401,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # pin@v7.0.1
         with:
           ref: ${{ needs.validate-version.outputs.sha }}
+          persist-credentials: false
 
       # Approving a stale run must do nothing: if a newer Release run exists for
       # this version (a correction was merged), stop before anything public.
