@@ -16,7 +16,7 @@ concurrency:
 jobs:
   test:
     name: Test
-    runs-on: macos-26
+    runs-on: xcode-27
     env:
       # The simulator boot-simulator.sh picks and the tests run on (the Fastfile
       # default). It must exist on the runner image for the pinned Xcode
@@ -69,7 +69,7 @@ jobs:
         env:
           BUNDLE_PATH: vendor/bundle
 
-      # SwiftLint and Carthage are not guaranteed on macos-26 runners.
+      # SwiftLint and Carthage are not guaranteed on the xcode-27 runner image.
       # --skip-deps bypasses the brew installs in dependencies.sh, so do them here.
       - name: Install tools (SwiftLint + Carthage)
         run: |
@@ -124,7 +124,7 @@ jobs:
 
   sample:
     name: Build sample app
-    runs-on: macos-26
+    runs-on: xcode-27
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # pin@v7.0.1
