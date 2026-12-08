@@ -85,11 +85,26 @@ jobs:
       # the tests only need the cached xcframeworks, and even with a valid cache
       # bootstrap spends about 3.5 minutes cloning and validating before it skips
       # the build. A partial hit (restore-keys) still bootstraps and rebuilds.
+      # TEMPORARY diagnostic (NAPP-341): why does Carthage time out reading Nimble.xcodeproj?
+      - name: Diagnose xcodebuild project reads
+        if: steps.carthage-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: |
+          sw_vers
+          export XCODE_XCCONFIG_FILE="$GITHUB_WORKSPACE/carthage_build.xcconfig"
+          carthage checkout --use-xcframeworks
+          P=Carthage/Checkouts/Nimble/Nimble.xcodeproj
+          echo "--- list"; time perl -e 'alarm 170; exec @ARGV' xcodebuild -list -project "$P" | tail -3
+          echo "--- showBuildSettings iphoneos"; time perl -e 'alarm 170; exec @ARGV' xcodebuild -project "$P" -scheme Nimble-iOS -sdk iphoneos -configuration Release -showBuildSettings | tail -3
+          echo "--- showBuildSettings iphonesimulator"; time perl -e 'alarm 170; exec @ARGV' xcodebuild -project "$P" -scheme Nimble-iOS -sdk iphonesimulator -configuration Release -showBuildSettings | tail -3
+          echo "--- processes"; ps -axo pid,pcpu,etime,command | grep -i "xcode\|CoreSim\|simctl\|swift" | grep -v grep | cut -c1-200 | head -30
+
       - name: Bootstrap Carthage dependencies
         if: steps.carthage-cache.outputs.cache-hit != 'true'
         run: |
           XCODE_XCCONFIG_FILE="$GITHUB_WORKSPACE/carthage_build.xcconfig" \
-            carthage bootstrap --use-xcframeworks --cache-builds --platform iOS
+            carthage bootstrap --use-xcframeworks --cache-builds --platform iOS --verbose \
+            || { echo "--- carthage xcodebuild logs"; tail -n 60 "$TMPDIR"/carthage-xcodebuild.*.log; exit 1; }
           echo "Carthage/Build contents:"
           ls Carthage/Build/ 2>/dev/null || echo "  (empty)"
 
