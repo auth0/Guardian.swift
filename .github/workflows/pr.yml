@@ -92,7 +92,7 @@ jobs:
         run: |
           sw_vers
           export XCODE_XCCONFIG_FILE="$GITHUB_WORKSPACE/carthage_build.xcconfig"
-          carthage checkout --use-xcframeworks
+          carthage checkout
           P=Carthage/Checkouts/Nimble/Nimble.xcodeproj
           echo "--- list"; time perl -e 'alarm 170; exec @ARGV' xcodebuild -list -project "$P" | tail -3
           echo "--- showBuildSettings iphoneos"; time perl -e 'alarm 170; exec @ARGV' xcodebuild -project "$P" -scheme Nimble-iOS -sdk iphoneos -configuration Release -showBuildSettings | tail -3
