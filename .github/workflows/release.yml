@@ -329,20 +329,20 @@ jobs:
         env:
           BUNDLE_PATH: vendor/bundle
 
-      # See pr.yml: boot the simulator in the background during setup.
-      - name: Boot the test simulator
-        run: .github/scripts/boot-simulator.sh start
-
       - name: Install Carthage
         if: steps.carthage-cache.outputs.cache-hit != 'true'
         run: brew install carthage
 
-      # See pr.yml: skipped on an exact cache hit.
+      # See pr.yml: skipped on an exact cache hit, and run before the simulator boot.
       - name: Bootstrap Carthage dependencies
         if: steps.carthage-cache.outputs.cache-hit != 'true'
         run: |
           XCODE_XCCONFIG_FILE="$GITHUB_WORKSPACE/carthage_build.xcconfig" \
             carthage bootstrap --use-xcframeworks --cache-builds --platform iOS
+
+      # See pr.yml: after the bootstrap, so no simulator is booting while Carthage reads projects.
+      - name: Boot the test simulator
+        run: .github/scripts/boot-simulator.sh start
 
       # --test + --coverage resolves to the single coverage lane: the full test suite
       # once, plus the Slather report, the same as the PR checks.
