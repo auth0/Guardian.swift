@@ -76,6 +76,15 @@ jobs:
           brew install swiftlint
           brew install carthage
 
+      # On the Xcode 27 image the first xcodebuild project read waits on CoreSimulator
+      # and takes over a minute, and Carthage gives up on a project read after 60s
+      # ("xcodebuild timed out while trying to read Nimble.xcodeproj"). Pay that cost
+      # here, without a timeout, before Carthage and the background boot need it.
+      - name: Warm up CoreSimulator and xcodebuild
+        run: |
+          time xcrun simctl list devices available > /dev/null
+          time xcodebuild -list -project Guardian.xcodeproj > /dev/null
+
       # Boot the simulator in the background during setup, instead of when the
       # tests start (about 2 minutes of this job). See the script.
       - name: Boot the test simulator
