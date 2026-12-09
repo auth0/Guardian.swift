@@ -67,7 +67,16 @@ struct AuthenticationNotification: Notification, CustomDebugStringConvertible, C
         let source = AuthenticationSource(fromJSON: mfa["s"])
         let location = AuthenticationLocation(fromJSON: mfa["l"])
 
-        self.init(domain: domain, enrollmentId: enrollmentId, transactionToken: transactionToken, transactionLinkingId: transactionLinkingId, challenge: challenge, startedAt: startedAt, source: source, location: location)
+        self.init(
+            domain: domain,
+            enrollmentId: enrollmentId,
+            transactionToken: transactionToken,
+            transactionLinkingId: transactionLinkingId,
+            challenge: challenge,
+            startedAt: startedAt,
+            source: source,
+            location: location
+        )
     }
 
     var description: String {
@@ -75,6 +84,8 @@ struct AuthenticationNotification: Notification, CustomDebugStringConvertible, C
     }
 
     var debugDescription: String {
-        return "domain: <\(self.domain)> enrollmentId: <\(self.enrollmentId)> txToken: <\(self.transactionToken)> challenge: <\(self.challenge)> source: <\(String(describing: self.source))> location: <\(String(describing: self.location))> startedAt: \(self.startedAt)"
+        return "domain: <\(self.domain)> enrollmentId: <\(self.enrollmentId)> txToken: <\(self.transactionToken)> "
+            + "challenge: <\(self.challenge)> source: <\(String(describing: self.source))> "
+            + "location: <\(String(describing: self.location))> startedAt: \(self.startedAt)"
     }
 }
