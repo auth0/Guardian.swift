@@ -16,7 +16,7 @@ concurrency:
 jobs:
   test:
     name: Test
-    runs-on: macos-26
+    runs-on: xcode-27
     env:
       # The simulator boot-simulator.sh picks and the tests run on (the Fastfile
       # default). It must exist on the runner image for the pinned Xcode
@@ -69,22 +69,21 @@ jobs:
         env:
           BUNDLE_PATH: vendor/bundle
 
-      # SwiftLint and Carthage are not guaranteed on macos-26 runners.
+      # SwiftLint and Carthage are not guaranteed on the xcode-27 runner image.
       # --skip-deps bypasses the brew installs in dependencies.sh, so do them here.
       - name: Install tools (SwiftLint + Carthage)
         run: |
           brew install swiftlint
           brew install carthage
 
-      # Boot the simulator in the background during setup, instead of when the
-      # tests start (about 2 minutes of this job). See the script.
-      - name: Boot the test simulator
-        run: .github/scripts/boot-simulator.sh start
-
       # Bootstrap Carthage test deps (Quick/Nimble). Skipped on an exact cache hit:
       # the tests only need the cached xcframeworks, and even with a valid cache
       # bootstrap spends about 3.5 minutes cloning and validating before it skips
       # the build. A partial hit (restore-keys) still bootstraps and rebuilds.
+      # This runs before the simulator boot below: on the Xcode 27 image, xcodebuild
+      # calls made while a simulator boots stall for about 3 minutes, and Carthage
+      # fails a project read after 60s ("xcodebuild timed out while trying to read
+      # Nimble.xcodeproj").
       - name: Bootstrap Carthage dependencies
         if: steps.carthage-cache.outputs.cache-hit != 'true'
         run: |
@@ -92,6 +91,11 @@ jobs:
             carthage bootstrap --use-xcframeworks --cache-builds --platform iOS
           echo "Carthage/Build contents:"
           ls Carthage/Build/ 2>/dev/null || echo "  (empty)"
+
+      # Boot the simulator in the background instead of when the tests start (about
+      # 2 minutes of this job). See the script.
+      - name: Boot the test simulator
+        run: .github/scripts/boot-simulator.sh start
 
       - name: Use the booted simulator
         run: .github/scripts/boot-simulator.sh use
@@ -124,7 +128,7 @@ jobs:
 
   sample:
     name: Build sample app
-    runs-on: macos-26
+    runs-on: xcode-27
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # pin@v7.0.1
